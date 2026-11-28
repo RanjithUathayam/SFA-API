@@ -1,8 +1,8 @@
 import { Component, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject } from 'rxjs';
-import { debounceTime, takeUntil } from 'rxjs/operators';
+import { Subject, timer } from 'rxjs';
+import { debounceTime, switchMap, takeUntil, takeWhile } from 'rxjs/operators';
 import { ApiService } from '../../services/api.service';
 import { ColumnDef, MASTER_CONFIG } from '../master/master.component';
 
@@ -52,7 +52,7 @@ export const SYNC_CONFIG: SyncCardConfig[] = [
     desc: 'Sync product master data (SKUs, pricing attributes, HSN, brand) to Salesforce.',
     supportsSelection: true, recordKeyField: 'ProductCode', columns: PRODUCT_COLUMNS,
     hasDivisionFilter: true, hasProductGroupFilter: true,
-    cronNote: 'Full catalog sync is manual only. Individual product changes also sync automatically at 12:30 AM daily.',
+    cronNote: 'Full catalog sync is manual only. Individual product changes also sync automatically every 5 hours.',
   },
   {
     key: 'pricelists', title: 'Price Lists', icon: '💰',
@@ -217,6 +217,12 @@ export class SyncComponent implements OnDestroy {
 
     this.api.runSync(cfg.key, codes).subscribe({
       next: (raw) => {
+        // Long-running syncs (full product catalog) run in the background on the
+        // server: the POST returns immediately and we poll for the final result.
+        if (raw?.background && raw.status === 'running') {
+          this.pollBackgroundSync(cfg);
+          return;
+        }
         const result = normalizeResult(raw, codes?.length, cfg.docLabel);
         this.results[cfg.key] = result;
         this.showToast(
@@ -232,7 +238,41 @@ export class SyncComponent implements OnDestroy {
         };
         this.showToast(`${cfg.title}: sync failed — ${message}`, 'error');
       },
-      complete: () => { this.syncing[cfg.key] = false; },
+      complete: () => { if (!this.polling[cfg.key]) this.syncing[cfg.key] = false; },
+    });
+  }
+
+  private polling: Record<string, boolean> = {};
+
+  private pollBackgroundSync(cfg: SyncCardConfig) {
+    this.polling[cfg.key] = true;
+    this.showToast(`${cfg.title}: running in background — this can take several minutes…`, 'info');
+
+    timer(5000, 5000).pipe(
+      switchMap(() => this.api.getSyncStatus(cfg.key)),
+      takeWhile((job: any) => job?.status === 'running', true),
+      takeUntil(this.destroy$),
+    ).subscribe({
+      next: (job: any) => {
+        if (job?.status === 'running') return;
+        const raw = job?.result ?? { error: `Background sync ended with status "${job?.status}"` };
+        const result = normalizeResult(raw, undefined, cfg.docLabel);
+        this.results[cfg.key] = result;
+        this.showToast(
+          `${cfg.title}: ${result.message}`,
+          result.ok ? 'success' : (result.failed > 0 ? 'error' : 'info'),
+        );
+      },
+      error: (err) => {
+        const message = err.error?.error || err.error?.message || err.message || 'Network error';
+        this.results[cfg.key] = {
+          ok: false, message: 'Lost contact while waiting for background sync (it may still be running on the server)',
+          success: 0, failed: 0, failedList: [], errorDetail: message,
+        };
+        this.polling[cfg.key] = false;
+        this.syncing[cfg.key] = false;
+      },
+      complete: () => { this.polling[cfg.key] = false; this.syncing[cfg.key] = false; },
     });
   }
 

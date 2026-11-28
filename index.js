@@ -68,6 +68,7 @@ app.get('/', (req, res, next) => {
 
 // ── Existing sync routes ───────────────────────────────────────────────────
 app.post('/api/sync/products',          syncController.syncProducts);
+app.get ('/api/sync/products/status',   syncController.getProductSyncStatus);
 app.post('/api/sync/productTrigger',    syncController.syncNextTriggeredProduct);
 app.post('/api/sync/pricelists',        syncController.syncPriceLists);
 app.post('/api/sync/images',            syncController.syncImages);

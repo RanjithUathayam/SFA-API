@@ -42,6 +42,10 @@ export class ApiService {
     return this.http.post(`/api/sync/${type}`, codes && codes.length ? { codes } : {});
   }
 
+  getSyncStatus(type: string): Observable<any> {
+    return this.http.get(`/api/sync/${type}/status`);
+  }
+
   getPriceListRows(params: Record<string, any>): Observable<any> {
     return this.http.get('/api/pricelist/rows', { params: this.toHttpParams(params) });
   }

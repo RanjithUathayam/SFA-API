@@ -26,7 +26,7 @@ const log = {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/sync/products
 // ─────────────────────────────────────────────────────────────────────────────
-exports.syncProducts = async (req, res) => {
+async function runProductSync(req, res) {
     const startTime = Date.now();
     divider('PRODUCT SYNC START');
 
@@ -138,6 +138,73 @@ exports.syncProducts = async (req, res) => {
             error         : err.message
         });
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Full-catalog product sync runs as a BACKGROUND job.
+// A full sync pushes thousands of products one HTTP call at a time and takes
+// far longer than the gateway/proxy in front of the API allows (it returned
+// "502 Bad Gateway" to the UI while the sync was still running). The POST now
+// starts the job and returns 202 immediately; the UI polls
+// GET /api/sync/products/status for progress and the final result.
+// Selective syncs (a handful of codes) stay synchronous.
+// ─────────────────────────────────────────────────────────────────────────────
+let productSyncJob = null;   // { status, startedAt, finishedAt, httpStatus, result }
+
+function captureRes() {
+    let resolve;
+    const done = new Promise(r => { resolve = r; });
+    const res = {
+        statusCode: 200,
+        status(code) { this.statusCode = code; return this; },
+        json(body)   { resolve({ statusCode: this.statusCode, body }); return this; },
+    };
+    return { res, done };
+}
+
+function productJobView() {
+    if (!productSyncJob) return { status: 'idle' };
+    return {
+        background    : true,
+        status        : productSyncJob.status,
+        startedAt     : productSyncJob.startedAt,
+        finishedAt    : productSyncJob.finishedAt,
+        elapsedSeconds: parseFloat((((productSyncJob.finishedAt ? Date.parse(productSyncJob.finishedAt) : Date.now())
+                          - Date.parse(productSyncJob.startedAt)) / 1000).toFixed(2)),
+        httpStatus    : productSyncJob.httpStatus,
+        result        : productSyncJob.result,
+    };
+}
+
+exports.syncProducts = async (req, res) => {
+    const codes = Array.isArray(req.body?.codes) ? req.body.codes.filter(Boolean) : [];
+    if (codes.length > 0) return runProductSync(req, res);
+
+    if (productSyncJob && productSyncJob.status === 'running') {
+        log.warn('Full product sync already running — returning current job status.');
+        return res.status(202).json({ message: 'Product sync already running', ...productJobView() });
+    }
+
+    productSyncJob = { status: 'running', startedAt: new Date().toISOString(), finishedAt: null, httpStatus: null, result: null };
+    const job = productSyncJob;
+    const { res: bgRes, done } = captureRes();
+
+    runProductSync({ body: {} }, bgRes).catch(err => {
+        bgRes.status(500).json({ message: 'Product Sync Failed', error: err.message });
+    });
+    done.then(({ statusCode, body }) => {
+        job.status     = statusCode >= 200 && statusCode < 300 ? 'completed' : 'failed';
+        job.httpStatus = statusCode;
+        job.result     = body;
+        job.finishedAt = new Date().toISOString();
+    });
+
+    return res.status(202).json({ message: 'Product sync started in background', ...productJobView() });
+};
+
+// GET /api/sync/products/status
+exports.getProductSyncStatus = (req, res) => {
+    res.status(200).json(productJobView());
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

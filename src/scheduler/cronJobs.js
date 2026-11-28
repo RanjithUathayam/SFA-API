@@ -882,6 +882,26 @@ async function runEhrPushSync(punchTypeCode) {
 }
 
 
+// node-cron 4.x arms a single setTimeout for the whole gap to the next slot
+// (hours for these jobs) and, by default, SILENTLY SKIPS the run if the timer
+// wakes more than 1 second late ("missed execution"). On the Windows server,
+// clock (NTP) corrections, VM pauses or a busy event loop routinely exceed
+// that, so jobs never fired. Allow a generous tolerance so a late wake-up still
+// runs the job, and block overlapping runs of the same job.
+const CRON_OPTIONS = {
+    timezone                : TIMEZONE,
+    noOverlap               : true,
+    missedExecutionTolerance: 10 * 60 * 1000,   // 10 minutes
+};
+
+function watchMissed(task, label) {
+    if (task && typeof task.on === 'function') {
+        task.on('execution:missed', (ctx) => {
+            log.warn(`[MISSED] "${label}" — scheduled run at ${ctx?.date} was skipped (timer fired too late).`);
+        });
+    }
+}
+
 function scheduleDaily(hour, minute, label, callback) {
     const hh   = String(hour).padStart(2, '0');
     const mm   = String(minute).padStart(2, '0');
@@ -895,7 +915,7 @@ function scheduleDaily(hour, minute, label, callback) {
 
     log.info(`[REGISTERING] "${label}" | cron: "${expr}" | timezone: ${TIMEZONE} | time: ${hh}:${mm} IST`);
 
-    cron.schedule(expr, async () => {
+    const task = cron.schedule(expr, async () => {
         const fireTime = Date.now();
         log.info(`━━━ CRON TRIGGERED ━━━ "${label}" | IST: ${istTs()}`);
 
@@ -907,7 +927,8 @@ function scheduleDaily(hour, minute, label, callback) {
         } finally {
             log.info(`━━━ CRON FINISHED  ━━━ "${label}" | elapsed: ${elapsed(fireTime)}`);
         }
-    }, { timezone: TIMEZONE });
+    }, CRON_OPTIONS);
+    watchMissed(task, label);
 
     log.ok(`[REGISTERED]  "${label}" — will fire daily at ${hh}:${mm} IST (cron: "${expr}")`);
 }
@@ -920,7 +941,7 @@ function scheduleCron(expr, label, callback) {
 
     log.info(`[REGISTERING] "${label}" | cron: "${expr}" | timezone: ${TIMEZONE}`);
 
-    cron.schedule(expr, async () => {
+    const task = cron.schedule(expr, async () => {
         const fireTime = Date.now();
         log.info(`━━━ CRON TRIGGERED ━━━ "${label}" | IST: ${istTs()}`);
 
@@ -932,7 +953,8 @@ function scheduleCron(expr, label, callback) {
         } finally {
             log.info(`━━━ CRON FINISHED  ━━━ "${label}" | elapsed: ${elapsed(fireTime)}`);
         }
-    }, { timezone: TIMEZONE });
+    }, CRON_OPTIONS);
+    watchMissed(task, label);
 
     log.ok(`[REGISTERED]  "${label}" — cron: "${expr}" (timezone: ${TIMEZONE})`);
 }
