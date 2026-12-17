@@ -146,6 +146,28 @@ const MASTERS = {
             return MASTERS.invoice.extractResults(sfResult, requestedKeys);
         },
     },
+
+    // BPs flagged OCRD.U_BpStatus = 'YES' → NewBpAcknowledgementAPI → flag set to 'NO'
+    newbpacknowledgement: {
+        masterType:    'newbpacknowledgement',
+        recordKeyField: 'BPCode',
+        fetchPaged:    (opts)  => dbService.getNewBpAcknowledgementPaged(opts),
+        fetchByCodes:  (codes) => dbService.getNewBpAcknowledgementData({ cardCodes: codes }),
+        mapPayload:    (rows)  => mapper.mapToNewBpAcknowledgementPayload(rows),
+        sfPush:        (pl)    => sfService.acknowledgeNewBusinessPartners(pl, { onAccepted: dbService.markNewBpAcknowledged }),
+        previewBody:   (pl)    => ({ NewBusinessPartners: pl.map(p => p.bp) }),
+        extractResults(sfResult, requestedKeys) {
+            const success = new Set(sfResult.successCodes);
+            const errors  = new Map(sfResult.failedDetails.map(f => [f.codes[0], f.error]));
+            return {
+                success: requestedKeys.filter(k => success.has(k)),
+                failed:  requestedKeys.filter(k => !success.has(k)).map(k => {
+                    const e = errors.get(k) ?? 'Not a new BP (U_BpStatus was never YES)';
+                    return { key: k, error: typeof e === 'string' ? e : JSON.stringify(e) };
+                }),
+            };
+        },
+    },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

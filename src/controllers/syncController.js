@@ -1121,3 +1121,87 @@ exports.syncSaleReturns = async (req, res) => {
         saleReturnSyncRunning = false;
     }
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/sync/newbpacknowledgement  (also run every 2 hours by
+// cronJobs.runNewBpAcknowledgementSync)
+// Sends BPs flagged OCRD.U_BpStatus = 'YES' to SF NewBpAcknowledgementAPI, then
+// sets the flag to 'NO' for each BP SF accepted. Failed BPs stay 'YES' and are
+// retried next run.
+// Body (all optional):
+//   codes : ["C0005865", ...]  OCRD.CardCode — push exactly these (any status)
+// Every result is recorded in SFA_RecordPushStatus (MasterType='newbpacknowledgement').
+// ─────────────────────────────────────────────────────────────────────────────
+let newBpAckRunning = false;
+
+exports.syncNewBpAcknowledgement = async (req, res) => {
+    if (newBpAckRunning) {
+        const msg = 'New BP acknowledgement is already running. Try again when it finishes.';
+        return res.status(409).json({ message: msg, error: msg });
+    }
+    newBpAckRunning = true;
+
+    const startTime   = Date.now();
+    const seconds     = () => parseFloat(((Date.now() - startTime) / 1000).toFixed(2));
+    const codes       = Array.isArray(req.body?.codes) ? req.body.codes.filter(Boolean).map(String) : [];
+    const selective   = codes.length > 0;
+    divider('NEW BP ACKNOWLEDGEMENT SYNC START');
+
+    try {
+        await recordPushSvc.ensureTable();
+
+        const sqlData = await dbService.getNewBpAcknowledgementData(
+            selective ? { cardCodes: codes } : {});
+        log.info(`Found ${sqlData.length} ${selective ? 'selected BP(s)' : "BP(s) with U_BpStatus = 'YES'"}`);
+
+        const base = {
+            mode: selective ? 'selected' : 'all',
+            ...(selective ? { requestedCount: codes.length } : {}),
+            dbRowsFetched: sqlData.length,
+        };
+
+        if (!sqlData.length) {
+            return res.status(200).json({
+                ...base,
+                message: 'No new business partners to acknowledge.',
+                elapsedSeconds: seconds(),
+                successRecords: 0, failedRecords: 0, failedDetails: [],
+            });
+        }
+
+        const sfResult = await sfService.acknowledgeNewBusinessPartners(
+            mapper.mapToNewBpAcknowledgementPayload(sqlData),
+            { onAccepted: dbService.markNewBpAcknowledged });
+
+        await recordPushSvc.setBulkResults('newbpacknowledgement', [
+            ...sfResult.successCodes.map(c => ({ recordKey: c, success: true, errorMessage: null })),
+            ...sfResult.failedDetails.map(f => ({ recordKey: f.codes[0], success: false, errorMessage: errorText(f.error) })),
+        ]);
+
+        log.ok(`New BP acknowledgement done in ${elapsed(startTime)} — success: ${sfResult.successRecords}, failed: ${sfResult.failedRecords}`);
+        return res.status(200).json({
+            ...base,
+            message: sfResult.failedRecords === 0
+                ? sfResult.flagFailed.length
+                    ? `Salesforce accepted all, but U_BpStatus could not be set to NO for: ${sfResult.flagFailed.map(f => f.code).join(', ')}`
+                    : 'New BP Acknowledgement Completed Successfully'
+                : sfResult.successRecords === 0
+                    ? 'New BP Acknowledgement Failed for all business partners'
+                    : 'New BP Acknowledgement Completed with some failures',
+            elapsedSeconds: seconds(),
+            ...sfResult,
+        });
+
+    } catch (err) {
+        log.error(`New BP acknowledgement failed after ${elapsed(startTime)}: ${err.message}`);
+        return res.status(500).json({
+            message: 'New BP Acknowledgement Failed',
+            elapsedSeconds: seconds(),
+            error: err.message,
+            details: err.response?.data ?? null,
+        });
+    } finally {
+        newBpAckRunning = false;
+        divider('NEW BP ACKNOWLEDGEMENT SYNC END');
+    }
+};

@@ -669,6 +669,39 @@ async function runSaleReturnApiSync() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// New BP acknowledgement — reuses syncController.syncNewBpAcknowledgement (same
+// as the manual POST /api/sync/newbpacknowledgement). Calls SF only when OCRD
+// has U_BpStatus = 'YES' rows; accepted BPs are then set to 'NO'.
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function runNewBpAcknowledgementSync() {
+    const startTime = Date.now();
+    log.banner('NEW BP ACKNOWLEDGEMENT SYNC START');
+
+    try {
+        const { mockReq, mockRes, promise } = buildMockContext();
+        await syncController.syncNewBpAcknowledgement(mockReq, mockRes);
+        const { statusCode, data } = await promise;
+
+        if (statusCode === 409) {
+            log.warn('New BP acknowledgement already in progress — skipping this tick.');
+        } else if (statusCode >= 400) {
+            log.error(`New BP acknowledgement FAILED (HTTP ${statusCode}) after ${elapsed(startTime)}: ${data?.error ?? data?.message}`);
+        } else {
+            log.ok  (`New BP acknowledgement COMPLETE — elapsed: ${elapsed(startTime)}`);
+            log.info(`  BPs fetched      : ${data?.dbRowsFetched ?? 0}`);
+            log.ok  (`  Succeeded        : ${data?.successRecords ?? 0}`);
+            if (data?.failedRecords > 0) log.error(`  Failed           : ${data.failedRecords}`);
+        }
+    } catch (err) {
+        log.error(`New BP acknowledgement FAILED after ${elapsed(startTime)}: ${err.message}`);
+        log.error(err.stack);
+    } finally {
+        log.banner('NEW BP ACKNOWLEDGEMENT SYNC END');
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Attendance sync (Check-In at 14:00 IST, Check-Out at 23:30 IST)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1042,6 +1075,10 @@ function startCronJobs() {
         async () => { await runProductApiSync(); }
     );
 
+    scheduleCron('0 */2 * * *', 'New BP Acknowledgement Sync (every 2 hours)',
+        async () => { await runNewBpAcknowledgementSync(); }
+    );
+
     scheduleDaily(1, 0, 'Price List API Sync (01:00 AM IST)',
         async () => { await runPriceListApiSync(); }
     );
@@ -1096,4 +1133,4 @@ process.on('uncaughtException', (err) => {
     log.error(err.stack);
 });
 
-module.exports = { startCronJobs, runAttendanceSync, runEhrPushSync, runStockInventoryApiSync, runProductApiSync, runPriceListApiSync, runBusinessPartnerApiSync, runInvoiceApiSync, runSaleReturnApiSync };
+module.exports = { startCronJobs, runAttendanceSync, runEhrPushSync, runStockInventoryApiSync, runProductApiSync, runPriceListApiSync, runBusinessPartnerApiSync, runInvoiceApiSync, runSaleReturnApiSync, runNewBpAcknowledgementSync };

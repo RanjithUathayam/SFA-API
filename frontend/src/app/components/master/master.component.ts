@@ -129,6 +129,20 @@ export const MASTER_CONFIG: Record<string, MasterConfig> = {
       { key: 'Remarks',       label: 'Remarks' },
     ],
   },
+  newbpacknowledgement: {
+    title: 'New BP Acknowledgement', desc: 'New business partners flagged in SAP (OCRD U_BpStatus = YES). Sends their SAP BP code and external IDs back to Salesforce every 2 hours, or push manually. The SAP flag changes to NO once Salesforce accepts.',
+    icon: '🤝', recordKeyField: 'BPCode', previewable: true,
+    columns: [
+      { key: 'BPCode',        label: 'BP Code',        cls: 'mono' },
+      { key: 'BPName',        label: 'BP Name' },
+      { key: 'SfaBpId',       label: 'Salesforce ID',  cls: 'mono' },
+      { key: 'SfaDivisionId', label: 'SF Division ID', cls: 'mono' },
+      { key: 'ContactCount',  label: 'Contacts',       align: 'right' },
+      { key: 'AddressCount',  label: 'Addresses',      align: 'right' },
+      { key: 'CreateDate',    label: 'Created' },
+      { key: 'BpStatus',      label: 'SAP Flag' },
+    ],
+  },
 };
 
 interface Summary { Pending?: number; Pushing?: number; Pushed?: number; Failed?: number; }

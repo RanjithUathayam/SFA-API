@@ -185,7 +185,7 @@ async function getPriceListData() {
                 AND B.u_brand NOT IN ('ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
                                         'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
                                         'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE','ADD DHOTIE',
-                                        'EVERYDAY SHIRTING','EVERYDAY RDY','ADD SHIRT')   
+                                        'EVERYDAY SHIRTING','EVERYDAY RDY','ADD SHIRT')
         ),
         ranked AS (
             SELECT *,
@@ -3085,7 +3085,143 @@ async function getSaleReturnData({ docEntries, fromDate, toDate, onlyPending = f
     return headers;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// NEW BP ACKNOWLEDGEMENT — OCRD rows flagged U_BpStatus = 'YES' are BPs that were
+// created in Salesforce and now have a SAP BP code. Their SF record IDs + SAP
+// keys are sent back to SF, then the flag is set to 'NO'. Results are kept in
+// SFA_RecordPushStatus (MasterType below) so acknowledged BPs stay listed.
+// A BP flagged 'YES' again after being pushed counts as Pending.
+// ─────────────────────────────────────────────────────────────────────────────
+const NEW_BP_ACK_FROM = `
+    FROM [BBLive].[dbo].OCRD T0 WITH (NOLOCK)
+    LEFT JOIN [BBLive].[dbo].[SFA_RecordPushStatus] rp
+        ON rp.MasterType = 'newbpacknowledgement' AND rp.RecordKey = T0.CardCode
+    WHERE (T0.U_BpStatus = 'YES' OR rp.RecordKey IS NOT NULL)
+`;
+const NEW_BP_ACK_STATUS = `
+    CASE WHEN T0.U_BpStatus = 'YES' AND rp.PushStatus = 'Pushed' THEN 'Pending'
+         ELSE ISNULL(rp.PushStatus,'Pending') END`;
+
+async function getNewBpAcknowledgementPaged({ page = 1, limit = 50, search, pushStatus } = {}) {
+    const pool   = await getPool();
+    const offset = (page - 1) * limit;
+
+    const dataQuery = `
+        SELECT
+            COUNT(*) OVER()                 AS TotalCount,
+            T0.CardCode                     AS BPCode,
+            T0.CardName                     AS BPName,
+            T0.U_SfaBpId                    AS SfaBpId,
+            T0.U_SFADivisionID              AS SfaDivisionId,
+            (SELECT COUNT(*) FROM [BBLive].[dbo].OCPR C WITH (NOLOCK)
+             WHERE C.CardCode = T0.CardCode AND C.U_SFAContactID <> '')         AS ContactCount,
+            (SELECT COUNT(*) FROM [BBLive].[dbo].CRD1 A WITH (NOLOCK)
+             WHERE A.CardCode = T0.CardCode AND A.U_SfAContactAddressID <> '')  AS AddressCount,
+            CONVERT(VARCHAR(10), T0.CreateDate, 23) AS CreateDate,
+            T0.U_BpStatus                   AS BpStatus,
+            ${NEW_BP_ACK_STATUS}            AS PushStatus,
+            rp.LastPushedAt,
+            rp.ErrorMessage                 AS PushError
+        ${NEW_BP_ACK_FROM}
+          AND (@search IS NULL OR T0.CardCode LIKE @search OR T0.CardName LIKE @search OR T0.U_SfaBpId LIKE @search)
+          AND (@pushStatus IS NULL OR ${NEW_BP_ACK_STATUS} = @pushStatus)
+        ORDER BY T0.CardCode
+        OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+    `;
+    const summaryQuery = `
+        SELECT ${NEW_BP_ACK_STATUS} AS PushStatus, COUNT(*) AS Count
+        ${NEW_BP_ACK_FROM}
+        GROUP BY ${NEW_BP_ACK_STATUS}
+    `;
+
+    const [dataRes, summaryRes] = await Promise.all([
+        pool.request()
+            .input('search',     sql.NVarChar(200), search ? `%${search}%` : null)
+            .input('pushStatus', sql.NVarChar(20),  pushStatus || null)
+            .input('offset',     sql.Int,           offset)
+            .input('limit',      sql.Int,           limit)
+            .query(dataQuery),
+        pool.request().query(summaryQuery),
+    ]);
+
+    const records = dataRes.recordset;
+    const total   = records.length > 0 ? records[0].TotalCount : 0;
+    const summary = { Pending: 0, Pushing: 0, Pushed: 0, Failed: 0 };
+    for (const row of summaryRes.recordset) summary[row.PushStatus] = row.Count;
+
+    return {
+        data: records.map(({ TotalCount, ...rest }) => rest),
+        total, page, limit,
+        totalPages: Math.ceil(total / limit),
+        summary,
+    };
+}
+
+// ExternalId sources match what getBPMasterData() sends to BusinessPartnerUpsertAPI
+// (ContactPersonID / BillShipID / MapDivisionID) so both APIs refer to the same
+// SF records. Contacts and addresses without an SF ID were not created from SF
+// and are left out.
+// With cardCodes: exactly those listed BPs (re-push allowed). Without: every BP
+// currently flagged 'YES'.
+async function getNewBpAcknowledgementData({ cardCodes } = {}) {
+    const pool = await getPool();
+    const req  = pool.request();
+
+    let filter = '';
+    if (cardCodes && cardCodes.length > 0) {
+        req.input('codes', sql.NVarChar(sql.MAX), JSON.stringify(cardCodes.map(String)));
+        filter = ' AND T0.CardCode IN (SELECT value COLLATE DATABASE_DEFAULT FROM OPENJSON(@codes))';
+    } else {
+        filter = " AND T0.U_BpStatus = 'YES'";
+    }
+
+    const { recordset } = await req.query(`
+        SELECT
+            T0.CardCode        AS BPCode,
+            T0.CardName        AS BPName,
+            T0.U_SfaBpId       AS SfaBpId,
+            T0.U_SFADivisionID AS SfaDivisionId,
+            T0.UpdateTS        AS DivisionExternalId,
+            (
+                SELECT C.U_SFAContactID AS SaleForceId, CAST(C.CntctCode AS VARCHAR(20)) AS ExternalId
+                FROM [BBLive].[dbo].OCPR C WITH (NOLOCK)
+                WHERE C.CardCode = T0.CardCode AND C.U_SFAContactID <> ''
+                ORDER BY C.CntctCode
+                FOR JSON PATH
+            ) AS Contacts,
+            (
+                SELECT A.U_SfAContactAddressID AS SaleForceId,
+                       CAST(T0.DocEntry AS VARCHAR(20)) + CAST(A.LineNum AS VARCHAR(20)) AS ExternalId
+                FROM [BBLive].[dbo].CRD1 A WITH (NOLOCK)
+                WHERE A.CardCode = T0.CardCode AND A.U_SfAContactAddressID <> ''
+                ORDER BY A.AdresType, A.LineNum
+                FOR JSON PATH
+            ) AS Addresses
+        ${NEW_BP_ACK_FROM}
+        ${filter}
+        ORDER BY T0.CardCode
+    `);
+    return recordset;
+}
+
+// Called after SF accepted the BP. Short lock wait: SAP can hold OCRD row locks
+// for minutes (see markBPTriggersSynced).
+async function markNewBpAcknowledged(cardCode) {
+    const pool = await getPool();
+    await pool.request()
+        .input('CardCode', sql.NVarChar(50), cardCode)
+        .query(`
+            SET LOCK_TIMEOUT ${BP_TRIGGER_LOCK_TIMEOUT_MS};
+            UPDATE [BBLive].[dbo].OCRD
+            SET U_BpStatus = 'NO'
+            WHERE CardCode = @CardCode AND U_BpStatus = 'YES'
+        `);
+}
+
 module.exports = {
+    markNewBpAcknowledged,
+    getNewBpAcknowledgementPaged,
+    getNewBpAcknowledgementData,
     getProductData,
     getProductsPaged,
     getProductGroups,

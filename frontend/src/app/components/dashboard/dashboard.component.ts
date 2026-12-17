@@ -66,6 +66,12 @@ export class DashboardComponent {
       link: '/master/salereturn',
     },
     {
+      icon: '🤝',
+      title: 'New BP Acknowledgement',
+      desc: 'View new business partners flagged in SAP and send their BP code and external IDs back to Salesforce.',
+      link: '/master/newbpacknowledgement',
+    },
+    {
       icon: '👨‍💼',
       title: 'E-HR Attendance',
       desc: 'Monitor attendance punch logs and manually trigger SF→DB sync and DB→EHR API push.',
@@ -74,7 +80,7 @@ export class DashboardComponent {
     {
       icon: '🔄',
       title: 'Sync Center',
-      desc: 'Trigger bulk Salesforce sync for products, price lists, images, schemes, BPs, stock, outstanding, invoices and sale returns — sync all or select specific records.',
+      desc: 'Trigger bulk Salesforce sync for products, price lists, images, schemes, BPs, stock, outstanding, invoices, sale returns and new BP acknowledgements — sync all or select specific records.',
       link: '/sync',
     },
   ];

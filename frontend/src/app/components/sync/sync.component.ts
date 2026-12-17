@@ -112,6 +112,13 @@ export const SYNC_CONFIG: SyncCardConfig[] = [
     cronNote: 'Manual by default. Set SF_SALERETURN_SYNC_CRON in .env (e.g. */30 * * * *) to run it on a schedule.',
     docLabel: MASTER_CONFIG['salereturn'].docLabel,
   },
+  {
+    key: 'newbpacknowledgement', title: 'New BP Acknowledgement', icon: '🤝',
+    desc: 'Send the SAP BP code and external IDs of new business partners (OCRD U_BpStatus = YES) back to Salesforce. Sync All sends every BP flagged YES; the flag changes to NO once Salesforce accepts.',
+    supportsSelection: true, masterType: 'newbpacknowledgement',
+    recordKeyField: MASTER_CONFIG['newbpacknowledgement'].recordKeyField, columns: MASTER_CONFIG['newbpacknowledgement'].columns,
+    cronNote: 'Also runs automatically every 2 hours.',
+  },
 ];
 
 function errStr(e: any): string {

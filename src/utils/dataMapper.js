@@ -605,7 +605,25 @@ function buildSaleReturnBody(items) {
     };
 }
 
+// NewBpAcknowledgementAPI. Key spelling is the API's own: "SaleForceId"
+// everywhere except NewBP_Division, which uses "SalesForceId".
+function mapToNewBpAcknowledgementPayload(rows) {
+    return (rows || []).map(row => ({
+        key: row.BPCode,
+        bp : {
+            SaleForceId        : (row.SfaBpId || '').trim(),
+            BPCode             : row.BPCode,
+            NewBPContactDetails: safeParse(row.Contacts),
+            NewBPContactAddress: safeParse(row.Addresses),
+            NewBP_Division     : row.SfaDivisionId
+                ? [{ SalesForceId: row.SfaDivisionId, ExternalId: String(row.DivisionExternalId ?? '') }]
+                : []
+        }
+    }));
+}
+
 module.exports = {
+    mapToNewBpAcknowledgementPayload,
     mapToSalesforcePayload,
     mapToPriceListPayload,
     mapToImagePayload,

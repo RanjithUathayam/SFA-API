@@ -79,6 +79,7 @@ app.post('/api/sync/stockInventory',    syncController.syncStockInventory);
 app.post('/api/sync/outstanding',       syncController.syncOutstanding);
 app.post('/api/sync/invoice',           syncController.syncInvoices);
 app.post('/api/sync/salereturn',        syncController.syncSaleReturns);
+app.post('/api/sync/newbpacknowledgement', syncController.syncNewBpAcknowledgement);
 
 // ── Dashboard & push routes ────────────────────────────────────────────────
 app.get ('/api/dashboard/status', pushController.getDashboardStatus);
@@ -137,6 +138,7 @@ app.listen(PORT, () => {
     console.log(` - POST /api/sync/outstanding`);
     console.log(` - POST /api/sync/invoice`);
     console.log(` - POST /api/sync/salereturn`);
+    console.log(` - POST /api/sync/newbpacknowledgement`);
 
     startCronJobs();
 });

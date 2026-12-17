@@ -905,6 +905,78 @@ async function upsertInvoices(items, { onBatchResult } = {}) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// NEW BP ACKNOWLEDGEMENT — POST { NewBusinessPartners: [bp] } to
+// NewBpAcknowledgementAPI. One BP per request so each gets its own result.
+// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * @param {Array<{key:string, bp:object}>} items  from mapToNewBpAcknowledgementPayload
+ * @param {{ onAccepted?: (key:string) => Promise<void> }} [opts]
+ *        called right after SF accepts a BP (sets OCRD.U_BpStatus = 'NO')
+ */
+async function acknowledgeNewBusinessPartners(items, { onAccepted } = {}) {
+    const successCodes  = [];
+    const flagFailed    = [];   // accepted by SF, but U_BpStatus could not be updated
+    const failedDetails = [];
+
+    // Without the SF account ID there is nothing to acknowledge — don't call SF.
+    const sendable = (items || []).filter(({ key, bp }) => {
+        if (bp.SaleForceId) return true;
+        failedDetails.push({ codes: [key], status: 'N/A', error: 'OCRD.U_SfaBpId (Salesforce ID) is empty' });
+        log.error(`[NEW BP ACK ${key}] skipped — OCRD.U_SfaBpId is empty`);
+        return false;
+    });
+
+    if (sendable.length) {
+        const url = process.env.SF_API_URL_NewBpAcknowledgement;
+        if (!url) throw new Error('SF_API_URL_NewBpAcknowledgement is not set in .env');
+
+        const token   = process.env.SF_NEWBP_ACK_ACCESS_TOKEN || await getSalesforceToken();
+        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+
+        log.divider('NEW BP ACKNOWLEDGEMENT START');
+        log.info(`Total BPs : ${sendable.length}`);
+        log.info(`Endpoint  : ${url}`);
+
+        await runWithConcurrency(sendable.map(({ key, bp }) => async () => {
+            const label = `NEW BP ACK ${key}`;
+            try {
+                const response = await withRetry(
+                    () => axios.post(url, { NewBusinessPartners: [bp] }, { headers, timeout: REQ_TIMEOUT }),
+                    label
+                );
+                verifySFResponse(response, label);
+                successCodes.push(key);
+                log.ok(`[${label}] HTTP ${response.status} — ${JSON.stringify(response.data)}`);
+            } catch (err) {
+                const status = err.response?.status ?? 'N/A';
+                const error  = err.response?.data || err.message;
+                failedDetails.push({ codes: [key], status, error });
+                log.error(`[${label}] HTTP ${status} FAILED — ${JSON.stringify(error)}`);
+                return;
+            }
+            if (!onAccepted) return;
+            try {
+                await onAccepted(key);
+                log.ok(`[${label}] U_BpStatus set to 'NO'`);
+            } catch (err) {
+                flagFailed.push({ code: key, error: err.message });
+                log.error(`[${label}] SF accepted, but U_BpStatus could not be set to 'NO' (will be sent again next run): ${err.message}`);
+            }
+        }), CONCURRENCY);
+        log.divider('NEW BP ACKNOWLEDGEMENT END');
+    }
+
+    return {
+        totalRecords  : (items || []).length,
+        successRecords: successCodes.length,
+        failedRecords : failedDetails.length,
+        successCodes,
+        flagFailed,
+        failedDetails
+    };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // SALE RETURNS — POST { SyncMethod, SaleReturnHeader: [...] } to SaleReturnAPI
 // Default 1 return per request so a bad document never blocks the others.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1071,5 +1143,6 @@ module.exports = {
     upsertOutstanding,
     upsertInvoices,
     upsertSaleReturns,
+    acknowledgeNewBusinessPartners,
     fetchAttendanceRecords
 };
