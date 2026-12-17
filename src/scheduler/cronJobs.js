@@ -209,6 +209,7 @@ async function runProductApiSync() {
 // changed since the previous approved revision (@AINS_* log tables) from both
 // Price List Master (@INS_OPLM) and Price List Setup (@INS_OPLSN), maps them to
 // the standard PriceList payload and pushes them to Salesforce.
+// Only documents whose UpdateDate is yesterday or today are considered.
 // The manual POST /api/sync/pricelists endpoint (syncController.syncPriceLists)
 // is untouched and still performs the full sync.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -233,7 +234,10 @@ INNER JOIN [BBLive].[dbo].OITM I        ON I.ItemCode   = T1.U_ItemCode
 WHERE T2.U_Lock = 'N'
   AND T0.U_MRP > 0
   AND I.validFor = 'Y'
-  AND I.U_SubGrp1 NOT IN ('ARISER SHIRT', 'UATHAYAM RDY', 'ARISER MENS TROUSERS');
+  AND I.U_SubGrp1 NOT IN ('ARISER SHIRT', 'UATHAYAM RDY', 'ARISER MENS TROUSERS')
+  -- only documents updated yesterday or today
+  AND T1.UpdateDate >= DATEADD(DAY, -1, CAST(GETDATE() AS DATE))
+  AND T1.UpdateDate <  DATEADD(DAY,  1, CAST(GETDATE() AS DATE));
 
 CREATE CLUSTERED INDEX CIX_curM ON #curM (DocEntry, U_RowId, U_State);
 
@@ -272,6 +276,9 @@ INNER JOIN [BBLive].[dbo].[@INS_PLSN3] T3
 WHERE T3.U_Lock <> 'Y'
   AND T3.U_MRP > 0
   AND T0.U_DocDate > '20260101'
+  -- only documents updated yesterday or today
+  AND T0.UpdateDate >= DATEADD(DAY, -1, CAST(GETDATE() AS DATE))
+  AND T0.UpdateDate <  DATEADD(DAY,  1, CAST(GETDATE() AS DATE))
   AND T1.U_SubGroup1 IN ('ARISER SHIRT', 'UATHAYAM RDY', 'ARISER MENS TROUSERS')
   -- same effect as the original inner join: doc must have >= 1 selected state
   AND EXISTS (SELECT 1
@@ -385,7 +392,7 @@ async function runPriceListApiSync() {
     priceListApiSyncRunning = true;
     const startTime = Date.now();
     log.banner('PRICE LIST API SYNC START');
-    log.info('Job: runPriceListApiSync → changed-price query (Price List Master + Price List Setup)');
+    log.info('Job: runPriceListApiSync → changed-price query (Price List Master + Price List Setup), UpdateDate = yesterday/today');
 
     try {
         // Same DB config as dbService, but a dedicated pool with a longer request
