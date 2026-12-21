@@ -94,7 +94,7 @@ async function getProductData(lastSyncDate, offset = 0, limit = 500) {
             'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
             'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
             'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-            'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
+            'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
         )
         -- AND t0.U_SubGrp7 = 'VAIBHAV KIDS PNCH 3IN1 SET'
         ORDER BY t0.ItemCode
@@ -167,7 +167,7 @@ async function getPriceListData() {
                 AND t0.validfor = 'Y'
                 AND B.u_brand NOT IN ('ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
                                         'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
-                                        'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE','ADD DHOTIE',
+                                        'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
                                         'EVERYDAY SHIRTING','EVERYDAY RDY','ADD SHIRT') 
             UNION ALL
             SELECT t0.itemcode, B.docentry, B.u_state,
@@ -184,7 +184,7 @@ async function getPriceListData() {
                 AND t0.validfor = 'Y'
                 AND B.u_brand NOT IN ('ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
                                         'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
-                                        'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE','ADD DHOTIE',
+                                        'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
                                         'EVERYDAY SHIRTING','EVERYDAY RDY','ADD SHIRT')
         ),
         ranked AS (
@@ -1121,7 +1121,7 @@ async function getStockData() {
                 'IMPERIAL COMPUTERS', 'PACKING MATERIAL',
                 'REPAIRS & MAINTENANCE', 'SALES PROMOTION EXPENSES',
                 'EVERYDAY DHOTIE', 'ALLDAYS DHOTIE',
-                'ADD DHOTIE', 'ADD SHIRT', 'EVERYDAY SHIRTING',
+                'ADD SHIRT', 'EVERYDAY SHIRTING',
                 'EVERYDAY RDY'
             )
             --AND ISNULL(stk.TotalOnHand, 0) > 0
@@ -1318,7 +1318,7 @@ async function getProductsPaged({ page = 1, limit = 50, search, pushStatus, divi
             'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
             'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
             'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-            'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
+            'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
         )
         AND (@search    IS NULL OR t0.ItemCode LIKE @search OR t0.ItemName LIKE @search)
         AND (@division  IS NULL OR (
@@ -1343,7 +1343,7 @@ async function getProductsPaged({ page = 1, limit = 50, search, pushStatus, divi
             'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
             'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
             'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-            'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
+            'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
         )
         GROUP BY ISNULL(ps.PushStatus, 'Pending')
     `;
@@ -1398,7 +1398,7 @@ async function getProductGroups() {
               'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
               'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
               'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-              'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
+              'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
           )
         ORDER BY ProductGroupCode
     `);
@@ -1500,7 +1500,7 @@ async function getProductDataByCodes(productCodes) {
             'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
             'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
             'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-            'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
+            'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
         )
         AND t0.ItemCode IN (${placeholders})
         ORDER BY t0.ItemCode
@@ -1539,7 +1539,7 @@ async function getPendingProductTriggers() {
             'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
             'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
             'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-            'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
+            'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'
           )
         ORDER BY ItemCode
     `);
@@ -1571,7 +1571,7 @@ async function markProductTriggerSynced(itemCode) {
 const PRICE_EXCLUDED_BRANDS = `'ACCESSORIES','ADVERTISEMENT','ALL','SAMPLE','PRINTING & STATIONERY',
     'IMPERIAL COMPUTERS','PACKING MATERIAL','REPAIRS & MAINTENANCE',
     'SALES PROMOTION EXPENSES','EVERYDAY DHOTIE','ALLDAYS DHOTIE',
-    'ADD DHOTIE','ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'`;
+    'ADD SHIRT','EVERYDAY SHIRTING','EVERYDAY RDY'`;
 
 function buildRankedPriceCte(itemCodeFilter = '') {
     return `

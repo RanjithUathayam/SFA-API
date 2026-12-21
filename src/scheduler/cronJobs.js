@@ -1082,9 +1082,9 @@ function startCronJobs() {
         async () => { await runProductApiSync(); }
     );
 
-    scheduleCron('0 */2 * * *', 'New BP Acknowledgement Sync (every 2 hours)',
-        async () => { await runNewBpAcknowledgementSync(); }
-    );
+    // scheduleCron('0 */2 * * *', 'New BP Acknowledgement Sync (every 2 hours)',
+    //     async () => { await runNewBpAcknowledgementSync(); }
+    // );
 
     scheduleDaily(1, 0, 'Price List API Sync (01:00 AM IST)',
         async () => { await runPriceListApiSync(); }
